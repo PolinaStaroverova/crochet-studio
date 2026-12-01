@@ -1,0 +1,151 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#245C45">
+  <link rel="icon" href="./favicon.svg" type="image/svg+xml">
+  <title>Как пользоваться Crochet Studio</title>
+  <style>
+    :root{color-scheme:light;--green:#245c45;--ink:#29352e;--muted:#52655a;--line:#d1ddd2;--paper:#fff;--bg:#f7f8f4}
+    *{box-sizing:border-box}
+    body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 system-ui,-apple-system,"Segoe UI",sans-serif}
+    header{background:var(--green);color:#fff}
+    .wrap{max-width:900px;margin:auto;padding:28px 24px}
+    header .wrap{padding-block:32px 36px}
+    header a{color:white}
+    h1,h2,h3{line-height:1.25;letter-spacing:-.025em}
+    h1{font-size:clamp(30px,5vw,46px);margin:16px 0 8px}
+    h2{font-size:24px;margin:0 0 12px;color:var(--green)}
+    h3{font-size:18px;margin:20px 0 6px}
+    p{margin:8px 0}
+    a{color:var(--green);text-underline-offset:3px}
+    a:focus-visible{outline:2px solid currentColor;outline-offset:3px}
+    .brand{font-weight:650;font-size:18px}
+    .lead{max-width:650px;font-size:18px}
+    .eyebrow{font-size:13px;text-transform:uppercase;letter-spacing:.11em;color:#dce9de}
+    .quick{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));grid-auto-rows:1fr;gap:10px;margin:18px 0 24px}
+    .quick a{display:flex;align-items:center;justify-content:center;text-align:center;min-height:52px;padding:11px 14px;border:1px solid var(--line);background:white;border-radius:8px;text-decoration:none;font-weight:550}
+    .quick a:hover{background:#e8f0e9}
+    section{background:var(--paper);padding:22px 26px;margin:0 0 18px;border:1px solid var(--line);border-radius:12px;scroll-margin-top:12px}
+    .number{display:inline-flex;align-items:center;justify-content:center;width:32px;height:32px;background:#e8f0e9;border-radius:50%;font-size:18px;margin-right:9px;vertical-align:middle}
+    ol,ul{padding-left:24px;margin:10px 0}
+    li{margin:7px 0}
+    .tip{background:#e8f0e9;padding:12px 16px;border-radius:8px;margin-top:14px}
+    .warning{background:#fff6e5;border:1px solid #e5d4a9;padding:14px 16px;border-radius:8px;margin-top:16px}
+    .example{display:grid;grid-template-columns:minmax(0,1fr) 200px;gap:16px;align-items:center}
+    figure{margin:0;color:var(--muted);text-align:center;font-size:13px}
+    figure svg{display:block;width:100%;height:auto}
+    .button{display:inline-block;background:var(--green);color:white;border-radius:7px;padding:10px 18px;font-weight:600;text-decoration:none;margin-top:9px}
+    footer{padding-bottom:32px;color:var(--muted);font-size:14px}
+    @media(max-width:580px){.quick{grid-template-columns:repeat(2,minmax(0,1fr))}.wrap{padding:20px 14px}section{padding:18px 16px}.example{grid-template-columns:1fr}figure{max-width:190px;margin:auto}}
+    @media print{header{background:white;color:var(--ink);border-bottom:1px solid var(--line)}header a,.eyebrow{color:var(--green)}body{background:white}section{break-inside:avoid}.quick,.button{display:none}}
+  </style>
+</head>
+<body>
+<header>
+  <div class="wrap">
+    <div class="brand">✿ Crochet Studio</div>
+    <p class="eyebrow">Краткое руководство · бета-версия</p>
+    <h1>От первой петли до своей схемы</h1>
+    <p class="lead">Не нужно ничего устанавливать или регистрироваться. Откройте редактор в браузере, создайте схему и начинайте рисовать.</p>
+    <p>Если вы открыли помощь из редактора, просто закройте эту вкладку, чтобы вернуться к своим изменениям.</p>
+  </div>
+</header>
+<main class="wrap">
+  <nav class="quick" aria-label="Разделы инструкции">
+    <a href="#start">1. Первый ряд</a><a href="#next">2. Следующие ряды</a><a href="#repeat">3. Раппорт</a>
+    <a href="#edit">4. Редактирование</a><a href="#save">5. Сохранение</a><a href="#export">6. Скачивание схемы</a>
+  </nav>
+  <section id="start">
+    <h2><span class="number">1</span>Создание первого ряда</h2>
+    <div class="example">
+      <div>
+        <ol>
+          <li>На главной странице нажмите <b>«Новая схема»</b>.</li>
+          <li>Справа в «Свойствах ряда 1» найдите <b>«Количество позиций»</b> и укажите необходимое число петель первого ряда. По умолчанию установлено 12.</li>
+          <li>Слева нажмите «Рисовать» и выберите нужный вид петли, например столбик с накидом.</li>
+          <li>Нажимайте на точки первого ряда, чтобы разместить элементы вязания.</li>
+          <li>Когда заполните все позиции первого ряда, выберите справа <b>«Ряд 2»</b> в списке «Все ряды».</li>
+        </ol>
+      </div>
+      <figure>
+        <svg viewBox="0 0 200 200" role="img" aria-label="Условный рисунок первого ряда из двенадцати столбиков">
+          <circle cx="100" cy="100" r="53" stroke="#d1ddd2" fill="none" stroke-dasharray="3 4"/>
+          <defs><g id="dc"><path d="M100 57 V22 M91 22 H109 M94 42 L106 36" stroke="#245c45" stroke-width="2" stroke-linecap="round"/><circle cx="100" cy="57" r="3" fill="#d1ddd2"/></g></defs>
+          <use href="#dc"/><use href="#dc" transform="rotate(30 100 100)"/><use href="#dc" transform="rotate(60 100 100)"/><use href="#dc" transform="rotate(90 100 100)"/><use href="#dc" transform="rotate(120 100 100)"/><use href="#dc" transform="rotate(150 100 100)"/><use href="#dc" transform="rotate(180 100 100)"/><use href="#dc" transform="rotate(210 100 100)"/><use href="#dc" transform="rotate(240 100 100)"/><use href="#dc" transform="rotate(270 100 100)"/><use href="#dc" transform="rotate(300 100 100)"/><use href="#dc" transform="rotate(330 100 100)"/>
+        </svg>
+        <figcaption>Условный пример: 12 столбиков с накидом по кругу.</figcaption>
+      </figure>
+    </div>
+    <div class="tip">По умолчанию создано три пустых ряда. Кнопка «+ Добавить ряд» справа создаёт новый ряд. В текущей версии схема может содержать не более 100 рядов.</div>
+  </section>
+  <section id="next">
+    <h2><span class="number">2</span>Вязание последующих рядов</h2>
+    <p>В рядах после первого новые петли, требующие основания, прикрепляются к петлям предыдущего ряда — их вершинам. Они появляются кружочками на линии окружности при выборе ряда.</p>
+    <ul>
+      <li><b>Обычная петля.</b> Выберите вид петли и нажмите на одну петлю основания.</li>
+      <li><b>Прибавка.</b> В блоке «Операция с петлёй» выберите «Прибавка», задайте число столбиков (2–5) и разместите символ на одной петле основания.</li>
+      <li><b>Убавка.</b> В блоке «Операция с петлёй» выберите «Убавка», задайте число столбиков, а затем последовательно нажмите на необходимое количество петель основания.</li>
+      <li><b>Арка из воздушных петель.</b> В режиме «Выделить» выберите элемент, после которого необходимо провязать арку. Откройте «Создать арку» (в левом меню снизу), укажите количество ВП арки, число пропускаемых петель под аркой и направление, затем нажмите кнопку создания.</li>
+      <li><b>Способ крепления.</b> При выборе элемента вязания доступно два способа крепления — в петлю и под арку. При способе крепления «Под арку» для выбора места крепления достаточно нажать на любую ВП нужной арки.</li>
+      <li><b>Столбик подъёма.</b> Для замены петли, для которой доступна эта операция, столбиком подъёма необходимо её выделить, а затем в блоке «Столбик подъёма» (в левом меню внизу) задать число ВП и нажать «Заменить выбранный столбик подъёмом». Для прибавки или убавки необходимо также выбрать нужную ветвь.</li>
+    </ul>
+    <p>Функция «Создать арку» доступна со второго ряда. В первом ряду воздушные петли можно разместить вручную на доступных позициях.</p>
+    <div class="tip">Справа в статистике можно проверить число созданных петель, используемые основания и пропуски в арках.</div>
+  </section>
+  <section id="repeat">
+    <h2><span class="number">3</span>Повторение раппорта</h2>
+    <p>Раппорт — повторяющийся участок узора. Не обязательно рисовать каждый одинаковый фрагмент вручную.</p>
+    <ol>
+      <li>Нарисуйте один повтор узора в активном ряду.</li>
+      <li>Нажмите «Выделить» и выберите нужные петли кликами или кнопкой «Выделить область».</li>
+      <li>Нажмите <b>«Создать раппорт из выделения»</b> (для существующего раппорта — «Сохранить выделение раппорта»).</li>
+      <li>Укажите ширину в петлях основания и направление копирования. В следующих рядах редактор предложит минимальную ширину по привязкам и ширину для заданного числа повторений.</li>
+      <li>Введите число повторений <b>включая исходный</b> (например, 6) и нажмите «Дублировать раппорт».</li>
+    </ol>
+    <div class="tip"><b>Совет:</b> проверьте свободные петли на краях — автоматически рассчитанная ширина по основаниям может не включать их. Цветом выделяется исходная ветка узора.</div>
+    <p>В выпадающем списке «Вид» над схемой можно переключиться между «Вся схема» и «Одна ветка». В режиме ветки задайте, сколько первых рядов показать целиком.</p>
+    <p>Если раппорт продублировался неудачно, можно отменить дублирование целиком, нажав «Отменить последнее действие» в правом меню.</p>
+  </section>
+  <section id="edit">
+    <h2><span class="number">4</span>Исправление узора</h2>
+    <ul>
+      <li><b>Отмена.</b> Нажмите «Отменить последнее действие» справа или Ctrl+Z (на Mac — Cmd+Z).</li>
+      <li><b>Удаление.</b> Выделите элементы текущего ряда и нажмите «Удалить выбранные». Сначала удалите связанные элементы следующих рядов, если редактор этого требует.</li>
+      <li><b>Перенос фрагмента.</b> В исходном ряду (не первом) выделите фрагмент с привязанными петлями, включая арки целиком. Нажмите «Копировать фрагмент». Перейдите в целевой ряд, нажмите «Вставить фрагмент» и выберите начальную свободную петлю основания по часовой стрелке. Фрагмент переносится по петлям, а не по размеру картинки; проверьте, подходит ли он новому ряду.</li>
+      <li><b>Масштаб.</b> Кнопки − и + меняют масштаб на 5%, 100% возвращает базовый масштаб. Прокручивайте рабочую область и сворачивайте боковые панели стрелками при необходимости.</li>
+    </ul>
+    <p>Нажимайте Escape для выхода из режима выделения. Рекомендуем сначала попробовать операции на небольшой учебной схеме.</p>
+  </section>
+  <section id="save">
+    <h2><span class="number">5</span>Сохранение схемы</h2>
+    <p>Схемы хранятся в вашем браузере. Редактор автоматически сохраняет изменения каждые 30 секунд. Нажмите «Сохранить» в правом верхнем углу, если хотите сохранить изменения сразу.</p>
+    <ul>
+      <li><b>Резервная копия:</b> в меню «Схема» выберите «Сохранить в файл». Скачанный JSON нужен для дальнейшего редактирования.</li>
+      <li><b>Открытие схемы из JSON:</b> на главной странице нажмите «Импорт схемы» и выберите JSON.</li>
+      <li><b>Новый вариант:</b> в карточке схемы выберите «Действия» → «Создать копию», чтобы экспериментировать, не меняя оригинал.</li>
+      <li><b>Переключение и удаление:</b> список схем доступен сверху и на главной странице; удаление требует подтверждения.</li>
+    </ul>
+    <div class="warning"><b>Важно:</b> локальные схемы не переносятся автоматически между браузерами, устройствами и адресами сайта. Очистка данных сайта или приватный режим могут привести к потере работы. Регулярно скачивайте JSON, особенно перед обновлениями или переносом на другое устройство.</div>
+  </section>
+  <section id="export">
+    <h2><span class="number">6</span>Скачивание готовой схемы</h2>
+    <ol>
+      <li>Нажмите <b>«Экспорт изображения»</b> в правом верхнем углу.</li>
+      <li>Выберите всю схему или ветку узора, нужный диапазон рядов и другие дополнительные параметры.</li>
+      <li>Настройте цветной или чёрно-белый вид, толщину линий. Для PNG можно выбрать разрешение.</li>
+      <li>Проверьте предпросмотр и нажмите «Скачать изображение».</li>
+    </ol>
+    <p><b>SVG</b> — векторное изображение, удобно для масштабирования и печати. <b>PNG</b> — обычная картинка, удобная для просмотра и отправки. Ни один из этих форматов не может быть загружен в редактор вместо JSON-файла.</p>
+  </section>
+  <section>
+    <h2>Что важно знать о бета-версии</h2>
+    <p>Редактор пока предназначен только для кругового вязания. Сложные убавки могут выглядеть шире обычных столбиков. Для редактирования больших схем рекомендуем использовать компьютер.</p>
+    <p>Пожалуйста, оставляйте обратную связь <a href="https://docs.google.com/forms/d/e/1FAIpQLScBGryRJ77xh35_OVE0JbdfuC6P52j0sydEJlvhWo2yeQdtzg/viewform?usp=publish-editor" target="_blank" rel="noopener noreferrer">в этой форме</a>. Особенно, если что-то не получилось или показалось неудобным. Мы очень хотим улучшить приложение.</p>
+    <a class="button" href="./">Открыть Crochet Studio</a>
+  </section>
+  <footer>✿ Crochet Studio · 0.1.0-beta.1 · Схемы остаются в браузере. Сохраняйте резервные копии.</footer>
+</main>
+</body>
+</html>
