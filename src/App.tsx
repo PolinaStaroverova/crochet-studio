@@ -831,6 +831,7 @@ function Editor({project,projects,onUpdate,busy,onRemove,onHome}: {onHome:()=>vo
         <div className="topbar-actions">
           <button disabled={busy} className="secondary-button" onClick={async()=>{if(await saveOrSwitch() && latest.current===saved.current)onHome()}}>← Мои схемы</button>
           <a className="help-link editor-help" href={import.meta.env.BASE_URL + 'guide.html'} target="_blank" rel="noopener noreferrer">Помощь ↗</a>
+          <a className="help-link editor-help" href="https://docs.google.com/forms/d/e/1FAIpQLScBGryRJ77xh35_OVE0JbdfuC6P52j0sydEJlvhWo2yeQdtzg/viewform?usp=publish-editor" target="_blank" rel="noopener noreferrer">Обратная связь ↗</a>
           <span role="status">{busy?'Сохранение…':dirty && status==='Сохранено'?'Есть изменения':status}</span>
           <select disabled={busy} aria-label="Мои схемы" value={project.id} onChange={e=>{const target=projects.find(p=>p.id===e.target.value); if(target) void saveOrSwitch(target)}}>{projects.map(p=><option key={p.id} value={p.id}>{p.name}</option>)}</select>
           <details className="project-menu"><summary>Схема ▾</summary><div className="project-menu-items">
