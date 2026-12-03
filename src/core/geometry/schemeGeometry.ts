@@ -71,19 +71,75 @@ export function buildGeometry(rounds: CrochetRound[]) {
       blocks.push({order:normalizeAngle(first+span/2),members:ordered})
     }
     blocks.sort((a,b)=>a.order-b.order)
-    // Переносим свободные ВП вместе с соседними привязанными столбиками.
-    const anchored=blocks.map((b,i)=>b.members.some(g=>g.linked)?i:-1).filter(i=>i>=0)
-    if(anchored.length>=2) {
-      for(let k=0;k<anchored.length;k++) {
-        const a=anchored[k], b=anchored[(k+1)%anchored.length]
-        const left=blocks[a], right=blocks[b]
-        const start=left.members[0].angle
-        const span=normalizeAngle(right.members[0].angle-start)
-        const originalSpan=normalizeAngle(right.order-left.order)
-        for(let j=(a+1)%blocks.length;j!==b;j=(j+1)%blocks.length) {
-          for(const g of blocks[j].members) {
-            const t=originalSpan>0?Math.min(1,normalizeAngle(g.stitch.angle-left.order)/originalSpan):0.5
-            g.angle=normalizeAngle(start+span*t)
+    // Saved angles may date from an older geometry. A newly added stitch
+    // receives the live angle of its foundation. When these coordinate
+    // systems disagree, sorting all stitches by saved angles can cross
+    // the entire row, even though all foundation IDs are correct.
+    const anchors = blocks.filter(b => b.members.some(g => g.linked))
+    const arcDelta = (from: number, to: number) => {
+      const d = normalizeAngle(to - from)
+      return d > 360 - 1e-7 ? 0 : d
+    }
+    const winding = anchors.reduce((sum, b, i) =>
+      sum + arcDelta(b.members[0].angle, anchors[(i + 1) % anchors.length].members[0].angle), 0)
+    const mixedCoordinates = winding > 360 + 1e-5
+
+    if (mixedCoordinates) {
+      // Keep a coherent subset of the old coordinate system,
+      // in creation order. Ignore subsequently inserted incompatible
+      // anchors only when interpolating free chains, never when drawing
+      // or attaching the anchored stitches themselves.
+      const trusted: typeof anchors = []
+      const byStitch = new Map(anchors.map(b => [b.members[0].stitch.id, b]))
+      for (const g of groups) {
+        const b = byStitch.get(g.stitch.id)
+        if (!b) continue
+        const index = trusted.findIndex(a => a.order > b.order)
+        const i = index < 0 ? trusted.length : index
+        if (trusted.length >= 2) {
+          const left = trusted[(i + trusted.length - 1) % trusted.length]
+          const right = trusted[i % trusted.length]
+          const span = arcDelta(left.members[0].angle, right.members[0].angle)
+          const delta = arcDelta(left.members[0].angle, b.members[0].angle)
+          if (delta > span + 1e-5) continue
+        }
+        trusted.splice(i, 0, b)
+      }
+      for (const b of blocks) {
+        if (b.members.some(g => g.linked)) continue
+        if (trusted.length >= 2) {
+          const index = trusted.findIndex(a => a.order > b.order)
+          const i = index < 0 ? trusted.length : index
+          const left = trusted[(i + trusted.length - 1) % trusted.length]
+          const right = trusted[i % trusted.length]
+          const span = arcDelta(left.members[0].angle, right.members[0].angle)
+          const originalSpan = arcDelta(left.order, right.order)
+          for (const g of b.members) {
+            const t = originalSpan > 0 ? Math.min(1, arcDelta(left.order, g.stitch.angle) / originalSpan) : 0.5
+            g.angle = normalizeAngle(left.members[0].angle + span * t)
+          }
+        }
+        const first = b.members[0].angle
+        const last = b.members.at(-1)!.angle
+        b.order = normalizeAngle(first + arcDelta(first, last) / 2)
+      }
+      for (const b of anchors) b.order = b.members[0].angle
+      blocks.sort((a,b) => a.order - b.order)
+    } else {
+      // For existing coherent rows retain their exact original layout.
+      const anchored = blocks.map((b,i)=>b.members.some(g=>g.linked)?i:-1).filter(i=>i>=0)
+      if(anchored.length>=2) {
+        for(let k=0;k<anchored.length;k++) {
+          const a=anchored[k], b=anchored[(k+1)%anchored.length]
+          const left=blocks[a], right=blocks[b]
+          const start=left.members[0].angle
+          const span=normalizeAngle(right.members[0].angle-start)
+          const originalSpan=normalizeAngle(right.order-left.order)
+          for(let j=(a+1)%blocks.length;j!==b;j=(j+1)%blocks.length) {
+            for(const g of blocks[j].members) {
+              const t=originalSpan>0?Math.min(1,normalizeAngle(g.stitch.angle-left.order)/originalSpan):0.5
+              g.angle=normalizeAngle(start+span*t)
+            }
           }
         }
       }
