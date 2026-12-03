@@ -19,7 +19,9 @@ import {
   getSymbolRotation,
 } from './core/geometry/circularLayout'
 
-import { countRound, countStitch } from './core/calculations/stitchCounter'
+import { countRound } from './core/calculations/stitchCounter'
+import { planFragmentTransfer, planRepeatCopies } from './core/operations/fragmentTransfer'
+import type { Fragment } from './core/operations/fragmentTransfer'
 
 import { loadProjects, writeProjects, makeProject, importProjectFile, exportProject } from './core/model/schemeStorage'
 import type { SavedScheme, Library, Project } from './core/model/schemeStorage'
@@ -398,7 +400,7 @@ function Editor({project,projects,onUpdate,busy,onRemove,onHome}: {onHome:()=>vo
   const usedFoundationIds = new Set(activeRound.stitches.filter(s => !s.slipTransition).flatMap(stitch => stitch.foundationIds ?? []))
   useEffect(() => { setPendingIds([]) }, [activeRoundId, selectedStitch.kind, effectiveOperationType, operationCount, attachment, transitionMode])
 
-  const [fragment, setFragment] = useState<{sourceNumber:number; stitches:Stitch[]; bases:LoopPoint[]} | null>(null)
+  const [fragment, setFragment] = useState<Fragment | null>(null)
   const [pasteMode, setPasteMode] = useState(false)
   const pasteKey=JSON.stringify([activeRoundId,repeatEditing])
   const [previousPasteKey,setPreviousPasteKey]=useState(pasteKey)
@@ -410,50 +412,17 @@ function Editor({project,projects,onUpdate,busy,onRemove,onHome}: {onHome:()=>vo
       window.alert('Выдели арку целиком.'); return
     }
     if (!chosen.some(st => st.foundationIds?.length)) { window.alert('Выдели хотя бы один элемент с основанием.'); return }
-    setFragment({sourceNumber:activeRound.number, stitches:structuredClone(chosen), bases:structuredClone(availableLoops)})
+    const chosenIds = new Set(chosen.map(st=>st.id))
+    const loops = (geometry.loopsByRound.get(activeRound.id) ?? []).filter(p=>chosenIds.has(p.stitchId))
+    setFragment({sourceNumber:activeRound.number, stitches:structuredClone(chosen), bases:structuredClone(availableLoops), loops:structuredClone(loops)})
     clearSelection()
   }
   function pasteFragment(target:LoopPoint) {
     if (!fragment || !previousRound) return
-    const fail = (message:string) => window.alert(message)
-    const angleOf = (p:Point) => Math.atan2(p.y-300,p.x-300)*180/Math.PI
-    const order = (points:LoopPoint[]) => [...points].sort((a,b)=>normalizeAngle(angleOf(a)+90)-normalizeAngle(angleOf(b)+90))
-    const old = order(fragment.bases), next = order(availableLoops)
-    const mod = (i:number,n:number) => ((i%n)+n)%n
-    const ids = [...new Set(fragment.stitches.flatMap(st=>st.foundationIds ?? []))]
-    const indices = ids.map(id=>old.findIndex(p=>p.id===id)).sort((a,b)=>a-b)
-    if (!indices.length || indices.some(i=>i<0) || !next.length) return fail('Не найдены основания фрагмента.')
-    let anchor=indices[0], gap=-1
-    for(let i=0;i<indices.length;i++) { const j=(i+1)%indices.length; const d=indices[j]+(j===0?old.length:0)-indices[i]; if(d>gap){gap=d;anchor=indices[j]} }
-    const width=old.length-gap+1
-    if(width>next.length) return fail('Недостаточно петель основания.')
-    const start=next.findIndex(p=>p.id===target.id); if(start<0)return
-    const map=new Map(ids.map(id=>[id,next[mod(start+mod(old.findIndex(p=>p.id===id)-anchor,old.length),next.length)]]))
-    if([...map.values()].some(p=>usedFoundationIds.has(p.id))) return fail('Часть основания уже занята. Выбери другое начало.')
-    const arcMap=new Map<string,string>()
-    const copies:Stitch[]=[]
-    const anchors=fragment.stitches.filter(st=>st.foundationIds?.length).map(st=>{
-      const pts=st.foundationIds!.map(id=>map.get(id)!)
-      return {old:normalizeAngle(st.angle), next:normalizeAngle(Math.atan2(pts.reduce((a,p)=>a+p.y-300,0),pts.reduce((a,p)=>a+p.x-300,0))*180/Math.PI)}
-    }).sort((a,b)=>a.old-b.old)
-    function mappedAngle(angle:number) {
-      const a=normalizeAngle(angle)
-      if(anchors.length===1) return normalizeAngle(anchors[0].next + (a-anchors[0].old)*old.length/next.length)
-      let i=anchors.length-1; while(i>=0 && anchors[i].old>a)i--; if(i<0)i=anchors.length-1
-      const left=anchors[i],right=anchors[(i+1)%anchors.length]
-      const span=normalizeAngle(right.old-left.old)
-      return normalizeAngle(left.next+(span?normalizeAngle(a-left.old)/span:0)*normalizeAngle(right.next-left.next))
-    }
-    for(const st of fragment.stitches){
-      const mapped=(st.foundationIds??[]).map(id=>map.get(id)!)
-      if(countStitch(st).foundationCount>0 && !mapped.length)return fail('У элемента отсутствует основание.')
-      let foundationArcId:string|undefined
-      if(st.foundationArcId){foundationArcId=mapped[0]?arcOf(mapped[0]):undefined;if(!foundationArcId || mapped.some(p=>arcOf(p)!==foundationArcId) || next.filter(p=>arcOf(p)===foundationArcId).length!==mapped.length)return fail('На новом основании нет подходящей целой арки.')}
-      if(st.slipTransition && activeRound.stitches.some(x=>x.slipTransition && x.foundationIds?.some(id=>mapped.some(p=>p.id===id))))return fail('Переход уже существует.')
-      if(st.arcId && !arcMap.has(st.arcId))arcMap.set(st.arcId,crypto.randomUUID())
-      const angle=mapped.length?Math.atan2(mapped.reduce((a,p)=>a+p.y-300,0),mapped.reduce((a,p)=>a+p.x-300,0))*180/Math.PI:mappedAngle(st.angle)
-      copies.push({...st,id:crypto.randomUUID(),angle:normalizeAngle(angle),foundationIds:st.foundationIds?mapped.map(p=>p.id):undefined,foundationArcId,arcId:st.arcId?arcMap.get(st.arcId):undefined,repeatCopyOf:undefined,liftChainCount:undefined,liftBranchIndex:undefined})
-    }
+    const result = planFragmentTransfer(fragment, rawRounds, activeRound.id, availableLoops, target.id,
+      geometry.angleReferencesByRound.get(activeRound.id) ?? [])
+    if(!result.ok){window.alert(result.message);return}
+    const copies=result.stitches
     if(!window.confirm(`Вставить ${copies.length} элементов в ряд ${activeRound.number}?`))return
     setRounds(rs=>rs.map(r=>r.id===activeRound.id?{...r,stitches:[...r.stitches,...copies]}:r))
     setPasteMode(false);setPendingIds([])
@@ -677,51 +646,24 @@ function Editor({project,projects,onUpdate,busy,onRemove,onHome}: {onHome:()=>vo
     if (activeRound.stitches.some(s => s.repeatCopyOf)) { window.alert('Копии уже существуют. Для повторного дублирования сначала удали их.'); return }
     const source = activeRound.stitches.filter(s => repeat.stitchIds.includes(s.id) && !s.slipTransition)
     if (!source.length || source.some(s => s.repeatCopyOf)) return
-    const angleOf = (p: Point) => Math.atan2(p.y-300,p.x-300)*180/Math.PI
-    const ordered = [...availableLoops].sort((a,b)=>normalizeAngle(angleOf(a)+90)-normalizeAngle(angleOf(b)+90))
     const direction = arcDirection
-    const step = previousRound ? direction * 360 * repeatWidth / ordered.length : direction * 360 / repeatTotal
-    if (previousRound && (!ordered.length || repeatWidth * repeatTotal > ordered.length)) { window.alert('Недостаточно петель основания для указанной ширины и числа повторений.'); return }
-    const copies: Stitch[] = []
-    const allocated = new Set(activeRound.stitches.filter(s => !s.slipTransition).flatMap(s => s.foundationIds ?? []))
-    const originalFoundations = [...new Set(source.flatMap(s => s.foundationIds ?? []))]
-    const indexAt = (i:number) => ((i%ordered.length)+ordered.length)%ordered.length
-    const foundationIndices = originalFoundations.map(id => ordered.findIndex(p => p.id === id))
-    let anchorIndex = -1
+    const step = previousRound ? direction * 360 * repeatWidth / availableLoops.length : direction * 360 / repeatTotal
+    let copies: Stitch[] = []
     if (previousRound) {
-      if (!foundationIndices.length || foundationIndices.some(i => i < 0)) {
-        window.alert('Выбери раппорт с корректно привязанным основанием.'); return
-      }
-      anchorIndex = foundationIndices.find(start =>
-        foundationIndices.every(i => indexAt(direction * (i - start)) < repeatWidth)
-      ) ?? -1
-      if (anchorIndex < 0) {
-        window.alert('Основания исходного раппорта не помещаются в указанную ширину. Проверь выделение и ширину раппорта.'); return
-      }
-    }
-    for (let k=1;k<repeatTotal;k++) {
-      const map = new Map<string,string>()
-      for (const id of originalFoundations) {
-        const i = ordered.findIndex(p=>p.id===id)
-        const target = ordered[indexAt(i+direction*k*repeatWidth)]
-        if (!target || allocated.has(target.id)) { window.alert(`Повтор ${k+1}: основание уже занято.`); return }
-        map.set(id,target.id); allocated.add(target.id)
-      }
-      const rotation = previousRound ? angleOf(ordered[indexAt(anchorIndex+direction*k*repeatWidth)])-angleOf(ordered[anchorIndex]) : k*step
-      const arcMap = new Map<string,string>()
-      for (const st of source) {
-        if (previousRound && countStitch(st).foundationCount > 0 && !st.foundationIds?.length) { window.alert('У исходного элемента нет связи с основанием.'); return }
-        const mappedIds = st.foundationIds?.map(id=>map.get(id)!)
-        let foundationArcId: string | undefined
-        if (st.foundationArcId) {
-          const targets = mappedIds?.map(id => availableLoops.find(p => p.id === id)) ?? []
-          foundationArcId = targets[0] ? arcOf(targets[0]) : undefined
-          if (!foundationArcId || targets.some(p => !p || arcOf(p) !== foundationArcId) || availableLoops.filter(p => arcOf(p) === foundationArcId).length !== targets.length) { window.alert('Соответствующая арка основания не найдена.'); return }
+      const result=planRepeatCopies(rawRounds, activeRound.id, availableLoops,
+        geometry.loopsByRound.get(activeRound.id) ?? [], geometry.angleReferencesByRound.get(activeRound.id) ?? [],
+        repeatWidth, repeatTotal, direction)
+      if(!result.ok){window.alert(result.message);return}
+      copies=result.stitches
+    } else {
+      for(let k=1;k<repeatTotal;k++){
+        const arcMap=new Map<string,string>()
+        for(const st of source){
+          const angle=normalizeAngle(st.angle+k*step)
+          if([...activeRound.stitches,...copies].some(x=>Math.abs(((x.angle-angle+540)%360)-180)<.01)){window.alert('Копия пересекается с существующим элементом.');return}
+          if(st.arcId&&!arcMap.has(st.arcId))arcMap.set(st.arcId,crypto.randomUUID())
+          copies.push({...st,id:crypto.randomUUID(),angle,liftChainCount:undefined,liftBranchIndex:undefined,repeatCopyOf:st.id,arcId:st.arcId?arcMap.get(st.arcId):undefined})
         }
-        const angle = normalizeAngle(st.angle+rotation)
-        if (!previousRound && [...activeRound.stitches,...copies].some(x=>Math.abs(((x.angle-angle+540)%360)-180)<.01)) {window.alert('Копия пересекается с существующим элементом.');return}
-        if(st.arcId && !arcMap.has(st.arcId)) arcMap.set(st.arcId,crypto.randomUUID())
-        copies.push({...st,id:crypto.randomUUID(),angle,foundationIds:mappedIds,foundationArcId,liftChainCount:undefined,liftBranchIndex:undefined,repeatCopyOf:st.id,arcId:st.arcId?arcMap.get(st.arcId):undefined})
       }
     }
     setRounds(rs => rs.map(r => r.id===activeRound.id ? {...r,stitches:[...r.stitches,...copies],repeat:{...repeat,repeatCount:repeatTotal,spacing:step,foundationWidth:repeatWidth,direction}} : r))
@@ -981,7 +923,7 @@ function Editor({project,projects,onUpdate,busy,onRemove,onHome}: {onHome:()=>vo
               <button className="primary-button" disabled={!draftIds.length} onClick={commitRepeat}>{activeRound.repeat ? "Сохранить выделение раппорта" : "Создать раппорт из выделения"}</button>
               <button className="secondary-button" disabled={!draftIds.length} onClick={() => { if(window.confirm(`Удалить выбранные элементы (${draftIds.length})?`)) deleteStitches(draftIds) }}>Удалить выбранные</button>
               <button className="secondary-button" onClick={clearSelection}>Отмена</button>
-              {canLift && <details className="ui-details selection-action" open><summary>Столбик подъёма</summary><small>Замени выбранный столбик цепочкой подъёма без изменения числа петель ряда.</small>
+              {canLift && <details className="ui-details selection-action"><summary>Столбик подъёма</summary><small>Замени выбранный столбик цепочкой подъёма без изменения числа петель ряда.</small>
               {liftBranchCount > 1 && <>
                 <label>Ветвь для подъёма</label>
                 <select value={Math.min(liftBranch, liftBranchCount - 1)} onChange={e => setLiftBranch(Number(e.target.value))}>
@@ -994,7 +936,7 @@ function Editor({project,projects,onUpdate,busy,onRemove,onHome}: {onHome:()=>vo
               <button className="secondary-button" disabled={!canLift} onClick={() => convertLift()}>Заменить выбранный столбик подъёмом</button>
               <button className="secondary-button" disabled={!selectedForLift?.liftChainCount} onClick={() => convertLift(true)}>Вернуть обычный столбик</button></>
               </details>}
-              {previousRound && !selectedForLift?.slipTransition && selectedForLift?.foundationIds?.length && <details className="ui-details selection-action"><summary>Создать арку</summary><label>Число ВП</label><input type="number" min={1} max={20} value={arcCount} onChange={e=>setArcCount(Math.max(1,Math.min(20,Math.trunc(Number(e.target.value)||1))))}/><label>Пропустить петель основания</label><input type="number" min={0} max={Math.max(0,availableLoops.length-2)} value={arcSkip} onChange={e=>setArcSkip(Math.max(0,Math.min(availableLoops.length-2,Math.trunc(Number(e.target.value)||0))))}/><label>Направление арки</label><select value={arcDirection} onChange={e=>setArcDirection(Number(e.target.value))}><option value={-1}>Против часовой</option><option value={1}>По часовой</option></select><button className="secondary-button" onClick={createArc}>Создать арку после выбранного столбика</button>{arcNotice?.anchorId===selectedForLift.id && <><small role="status">{arcNotice.message}</small>{arcNotice.ids.length>0 && <button className="secondary-button" onClick={()=>{setDraftIds(arcNotice.ids);setArcNotice(null)}}>Выделить созданную арку</button>}</>}</details>}
+              {previousRound && !selectedForLift?.slipTransition && selectedForLift?.foundationIds?.length && <details className="ui-details selection-action" open><summary>Создать арку</summary><label>Число ВП</label><input type="number" min={1} max={20} value={arcCount} onChange={e=>setArcCount(Math.max(1,Math.min(20,Math.trunc(Number(e.target.value)||1))))}/><label>Пропустить петель основания</label><input type="number" min={0} max={Math.max(0,availableLoops.length-2)} value={arcSkip} onChange={e=>setArcSkip(Math.max(0,Math.min(availableLoops.length-2,Math.trunc(Number(e.target.value)||0))))}/><label>Направление арки</label><select value={arcDirection} onChange={e=>setArcDirection(Number(e.target.value))}><option value={-1}>Против часовой</option><option value={1}>По часовой</option></select><button className="secondary-button" onClick={createArc}>Создать арку после выбранного столбика</button>{arcNotice?.anchorId===selectedForLift.id && <><small role="status">{arcNotice.message}</small>{arcNotice.ids.length>0 && <button className="secondary-button" onClick={()=>{setDraftIds(arcNotice.ids);setArcNotice(null)}}>Выделить созданную арку</button>}</>}</details>}
               {draftIds.length>0 && activeRound.stitches.filter(x=>draftIds.includes(x.id)).every(x=>x.kind==='chain') && <button className="secondary-button" onClick={()=>setMoving(true)}>{moving?'Нажми на окружность для перемещения':'Переместить выбранные ВП'}</button>}
 
             </>}
