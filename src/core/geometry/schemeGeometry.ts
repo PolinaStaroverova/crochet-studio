@@ -5,6 +5,56 @@ import { normalizeAngle } from './angles'
 export type Point = { x: number; y: number }
 export type LoopPoint = Point & { id: string; stitchId: string }
 export type Branch = { base: Point; tip: Point }
+type AngleReference = { saved: number; live: number }
+
+const angularDistance = (from: number, to: number) => {
+  const d = normalizeAngle(to - from)
+  return d > 360 - 1e-7 ? 0 : d
+}
+
+// Invert the same angular interpolation used by buildGeometry for unlinked
+// chains. New elements must use saved coordinates, even after a layout update.
+export function storedAngleForLive(references: AngleReference[], angle: number): number {
+  const live = normalizeAngle(angle)
+  if (!references.length) return live
+  const sorted = [...references].sort((a,b) => a.live-b.live)
+  if (sorted.length === 1) return normalizeAngle(sorted[0].saved + live - sorted[0].live)
+  const index = sorted.findIndex(ref => ref.live > live)
+  const i = index < 0 ? sorted.length : index
+  const left = sorted[(i + sorted.length - 1) % sorted.length]
+  const right = sorted[i % sorted.length]
+  const span = angularDistance(left.live, right.live)
+  if (span < 1e-7) return normalizeAngle(left.saved + live - left.live)
+  return normalizeAngle(left.saved + angularDistance(left.live, live) / span * angularDistance(left.saved, right.saved))
+}
+
+// Derive all positions from the actual foundations; no stored anchor angle
+// from a mixed-coordinate row may distort the requested arc.
+export function planArcAngles(
+  active: CrochetRound, selectedId: string, foundations: LoopPoint[],
+  references: AngleReference[], count: number, skip: number, direction: number
+): number[] | null {
+  if (!Number.isInteger(count) || count < 1 || count > 20 ||
+      !Number.isInteger(skip) || skip < 0 || skip + 1 >= foundations.length ||
+      (direction !== 1 && direction !== -1)) return null
+  const selected = active.stitches.find(s => s.id === selectedId && !s.slipTransition)
+  if (!selected?.foundationIds?.length) return null
+  const angleOf = (p: Point) => normalizeAngle(Math.atan2(p.y-300,p.x-300)*180/Math.PI)
+  const ordered = [...foundations].sort((a,b) => angleOf(a)-angleOf(b))
+  const n = ordered.length
+  const ids = new Set(selected.foundationIds)
+  const wrap = (i: number) => (i+n)%n
+  const i = ordered.findIndex((p,j) => ids.has(p.id) && !ids.has(ordered[wrap(j+direction)].id))
+  if (i < 0 || ordered.filter(p => ids.has(p.id)).length !== ids.size) return null
+  const start = angleOf(ordered[i])
+  let end = skip+1
+  const occupied = new Set(active.stitches.filter(s=>s.id!==selectedId && !s.slipTransition).flatMap(s=>s.foundationIds ?? []))
+  for (let k=1;k<end;k++) if (occupied.has(ordered[wrap(i+direction*k)].id)) { end=k; break }
+  const span = angularDistance(0,direction*(angleOf(ordered[wrap(i+direction*end)])-start))
+  if (span < 1e-7) return null
+  return Array.from({length:count},(_,j) =>
+    storedAngleForLive(references, start+direction*span*(j+1)/(count+1)))
+}
 
 const LOOP_SPACING = 36
 const ROUND_SPACING = 65
@@ -29,6 +79,7 @@ export function buildGeometry(rounds: CrochetRound[]) {
   const loopsByRound = new Map<string, LoopPoint[]>()
   const branchesByStitch = new Map<string, Branch[]>()
   const allLoops = new Map<string, LoopPoint>()
+  const angleReferencesByRound = new Map<string, AngleReference[]>()
   for (const [roundIndex, round] of rounds.entries()) {
     const loops: LoopPoint[] = []
     const targetRadius = rounds[roundIndex + 1]?.radius ?? Math.max(
@@ -76,10 +127,7 @@ export function buildGeometry(rounds: CrochetRound[]) {
     // systems disagree, sorting all stitches by saved angles can cross
     // the entire row, even though all foundation IDs are correct.
     const anchors = blocks.filter(b => b.members.some(g => g.linked))
-    const arcDelta = (from: number, to: number) => {
-      const d = normalizeAngle(to - from)
-      return d > 360 - 1e-7 ? 0 : d
-    }
+    const arcDelta = angularDistance
     const winding = anchors.reduce((sum, b, i) =>
       sum + arcDelta(b.members[0].angle, anchors[(i + 1) % anchors.length].members[0].angle), 0)
     const mixedCoordinates = winding > 360 + 1e-5
@@ -105,6 +153,7 @@ export function buildGeometry(rounds: CrochetRound[]) {
         }
         trusted.splice(i, 0, b)
       }
+      angleReferencesByRound.set(round.id, trusted.map(b=>({saved:b.order,live:b.members[0].angle})))
       for (const b of blocks) {
         if (b.members.some(g => g.linked)) continue
         if (trusted.length >= 2) {
@@ -126,6 +175,7 @@ export function buildGeometry(rounds: CrochetRound[]) {
       for (const b of anchors) b.order = b.members[0].angle
       blocks.sort((a,b) => a.order - b.order)
     } else {
+      angleReferencesByRound.set(round.id, anchors.map(b=>({saved:b.order,live:b.members[0].angle})))
       // For existing coherent rows retain their exact original layout.
       const anchored = blocks.map((b,i)=>b.members.some(g=>g.linked)?i:-1).filter(i=>i>=0)
       if(anchored.length>=2) {
@@ -189,6 +239,6 @@ export function buildGeometry(rounds: CrochetRound[]) {
     }
     loopsByRound.set(round.id,loops)
   }
-  return {loopsByRound,branchesByStitch,allLoops}
+  return {loopsByRound,branchesByStitch,allLoops,angleReferencesByRound}
 }
 

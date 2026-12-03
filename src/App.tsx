@@ -1,6 +1,6 @@
 import { exportSchemeImage, prepareSchemeImage } from './core/model/schemeImage'
 import { normalizeAngle } from './core/geometry/angles'
-import { adaptiveRounds, buildGeometry } from './core/geometry/schemeGeometry'
+import { adaptiveRounds, buildGeometry, planArcAngles, storedAngleForLive } from './core/geometry/schemeGeometry'
 import type { Point, LoopPoint, Branch } from './core/geometry/schemeGeometry'
 import { useLayoutEffect, useMemo, useRef, useState, useEffect } from 'react'
 import './App.css'
@@ -274,6 +274,7 @@ function Editor({project,projects,onUpdate,busy,onRemove,onHome}: {onHome:()=>vo
   const [arcCount, setArcCount] = useState(3)
   const [arcDirection, setArcDirection] = useState(-1)
   const [arcSkip, setArcSkip] = useState(2)
+  const [arcNotice, setArcNotice] = useState<{anchorId:string;ids:string[];message:string} | null>(null)
   const [moving, setMoving] = useState(false)
   const [draftIds, setDraftIds] = useState<string[]>([])
   const [areaMode, setAreaMode] = useState(false)
@@ -290,13 +291,13 @@ function Editor({project,projects,onUpdate,busy,onRemove,onHome}: {onHome:()=>vo
   const [failedSymbols, setFailedSymbols] = useState<string[]>([])
   const markFailed = (path: string) => setFailedSymbols(old => old.includes(path) ? old : [...old, path])
   function clearSelection() {
-    setRepeatEditing(false); setDraftIds([]); setMoving(false); setPendingIds([]); setAreaMode(false); setSelectionBox(null); dragStart.current = null
+    setRepeatEditing(false); setDraftIds([]); setArcNotice(null); setMoving(false); setPendingIds([]); setAreaMode(false); setSelectionBox(null); dragStart.current = null
   }
   const [pendingIds, setPendingIds] = useState<string[]>([])
   const [selectionRound,setSelectionRound]=useState<string|null>(null)
   if(selectionRound!==activeRoundId){
     setSelectionRound(activeRoundId)
-    setRepeatEditing(false); setDraftIds([]); setMoving(false); setPendingIds([]); setAreaMode(false); setSelectionBox(null)
+    setRepeatEditing(false); setDraftIds([]); setArcNotice(null); setMoving(false); setPendingIds([]); setAreaMode(false); setSelectionBox(null)
     setRepeatWidth(activeRound.repeat?.foundationWidth ?? 3)
     setRepeatTotal(Math.max(2, activeRound.repeat?.repeatCount ?? 6))
     setArcDirection(activeRound.repeat?.direction ?? -1)
@@ -309,7 +310,7 @@ function Editor({project,projects,onUpdate,busy,onRemove,onHome}: {onHome:()=>vo
     } : r))
     clearSelection()
   }
-  const markedIds = new Set(repeatEditing ? draftIds : activeRound.repeat?.stitchIds ?? [])
+  const markedIds = new Set(repeatEditing ? [...draftIds, ...(arcNotice && draftIds.length===1 && draftIds[0]===arcNotice.anchorId ? arcNotice.ids : [])] : activeRound.repeat?.stitchIds ?? [])
   const selectedForLift = activeRound.stitches.find(s => draftIds.length === 1 && s.id === draftIds[0])
   const canLift = !!selectedForLift && ['singleCrochet','halfDoubleCrochet','doubleCrochet','trebleCrochet'].includes(selectedForLift.kind)
   const liftBranchCount = selectedForLift?.operation?.count ?? 1
@@ -321,6 +322,7 @@ function Editor({project,projects,onUpdate,busy,onRemove,onHome}: {onHome:()=>vo
     if (selectedForLift) setLiftCount(selectedForLift.liftChainCount ?? ({singleCrochet:1,halfDoubleCrochet:2,doubleCrochet:3,trebleCrochet:4}[selectedForLift.kind as string] ?? 3))
   }
   function toggleRepeatStitch(id: string) {
+    setArcNotice(null)
     setDraftIds(ids => ids.includes(id) ? ids.filter(x => x !== id) : [...ids, id])
   }
   function commitRepeat() {
@@ -477,7 +479,7 @@ function Editor({project,projects,onUpdate,busy,onRemove,onHome}: {onHome:()=>vo
     if (points.some(p => !p)) { setPendingIds([]); return }
     const x = points.reduce((sum, p) => sum + p!.x - 300, 0)
     const y = points.reduce((sum, p) => sum + p!.y - 300, 0)
-    const angle = Math.atan2(y, x) * 180 / Math.PI
+    const angle = storedAngleForLive(geometry.angleReferencesByRound.get(activeRound.id) ?? [], Math.atan2(y, x) * 180 / Math.PI)
     const stitch: Stitch = {
       id: crypto.randomUUID(), kind: selectedStitch.kind, symbol: selectedStitch.symbol,
       operation: selectedOperation, angle, foundationIds: ids, foundationArcId,
@@ -725,32 +727,20 @@ function Editor({project,projects,onUpdate,busy,onRemove,onHome}: {onHome:()=>vo
     setRounds(rs => rs.map(r => r.id===activeRound.id ? {...r,stitches:[...r.stitches,...copies],repeat:{...repeat,repeatCount:repeatTotal,spacing:step,foundationWidth:repeatWidth,direction}} : r))
   }
   function createArc() {
-    if(!previousRound || !selectedForLift?.foundationIds?.length) return
-    const ordered=[...availableLoops].sort((a,b)=>normalizeAngle(Math.atan2(a.y-300,a.x-300)*180/Math.PI+90)-normalizeAngle(Math.atan2(b.y-300,b.x-300)*180/Math.PI+90))
-    const ids = selectedForLift.foundationIds!
-    // Use the last occupied foundation in the requested direction.
-    const startId = ids.find(id => { const index = ordered.findIndex(p=>p.id===id); return index>=0 && !ids.includes(ordered[(index+arcDirection+ordered.length)%ordered.length]?.id) })
-    const i=ordered.findIndex(p=>p.id===startId); if(i<0 || arcSkip+1>=ordered.length)return
-    const angleAt=(j:number)=>Math.atan2(ordered[(j+ordered.length)%ordered.length].y-300,ordered[(j+ordered.length)%ordered.length].x-300)*180/Math.PI
-    // Geometry uses saved angles for block order. Convert the new arc into
-    // that same coordinate system, rather than mixing saved and live angles.
-    const start=selectedForLift.angle
-    const liveSpan=normalizeAngle(arcDirection*(angleAt(i+arcDirection*(arcSkip+1))-angleAt(i)))
-    let span=liveSpan
-    for(let distance=1;distance<ordered.length;distance++) {
-      const nextId=ordered[(i+arcDirection*distance+ordered.length)%ordered.length].id
-      const next=activeRound.stitches.find(st=>st.id!==selectedForLift.id && !st.slipTransition && st.foundationIds?.includes(nextId))
-      if(!next) continue
-      const savedSpan=normalizeAngle(arcDirection*(next.angle-start))
-      const liveAnchorSpan=normalizeAngle(arcDirection*(angleAt(i+arcDirection*distance)-angleAt(i)))
-      if(savedSpan>0 && liveAnchorSpan>0) span=savedSpan*Math.min(1,liveSpan/liveAnchorSpan)
-      break
+    if (!previousRound || !selectedForLift?.foundationIds?.length) return
+    const angles = planArcAngles(activeRound, selectedForLift.id, availableLoops,
+      geometry.angleReferencesByRound.get(activeRound.id) ?? [], arcCount, arcSkip, arcDirection)
+    if (!angles) {
+      setArcNotice({anchorId:selectedForLift.id,ids:[],message:'Не удалось создать арку: проверь количество пропускаемых петель и основание выбранного элемента.'})
+      return
     }
-    span*=arcDirection
-    const chain=stitchLibrary.find(x=>x.kind==='chain'); if(!chain)return
+    const chain = stitchLibrary.find(x=>x.kind==='chain')
+    if (!chain) return
     const arcId=crypto.randomUUID()
-    const stitches:Stitch[]=Array.from({length:arcCount},(_,j)=>({id:crypto.randomUUID(),kind:'chain',symbol:chain.symbol,angle:normalizeAngle(start+span*(j+1)/(arcCount+1)),stitchCount:1,foundationCount:0,arcId,arcSkipped:j===0?arcSkip:0}))
-    setRounds(rs=>rs.map(r=>r.id===activeRound.id?{...r,stitches:[...r.stitches,...stitches]}:r));setDraftIds([...draftIds,...stitches.map(x=>x.id)])
+    const stitches:Stitch[]=angles.map((angle,j)=>({id:crypto.randomUUID(),kind:'chain',symbol:chain.symbol,angle,stitchCount:1,foundationCount:0,arcId,arcSkipped:j===0?arcSkip:0}))
+    setRounds(rs=>rs.map(r=>r.id===activeRound.id?{...r,stitches:[...r.stitches,...stitches]}:r))
+    // Keep the anchor selected so React does not remove the open arc panel.
+    setArcNotice({anchorId:selectedForLift.id,ids:stitches.map(s=>s.id),message:`Арка создана: ${stitches.length} ВП.`})
   }
   function moveChains(angle:number){
     const chosen=activeRound.stitches.filter(x=>draftIds.includes(x.id)&&x.kind==='chain');if(!chosen.length)return
@@ -1004,7 +994,7 @@ function Editor({project,projects,onUpdate,busy,onRemove,onHome}: {onHome:()=>vo
               <button className="secondary-button" disabled={!canLift} onClick={() => convertLift()}>Заменить выбранный столбик подъёмом</button>
               <button className="secondary-button" disabled={!selectedForLift?.liftChainCount} onClick={() => convertLift(true)}>Вернуть обычный столбик</button></>
               </details>}
-              {previousRound && !selectedForLift?.slipTransition && selectedForLift?.foundationIds?.length && <details className="ui-details selection-action"><summary>Создать арку</summary><label>Число ВП</label><input type="number" min={1} max={20} value={arcCount} onChange={e=>setArcCount(Math.max(1,Math.min(20,Math.trunc(Number(e.target.value)||1))))}/><label>Пропустить петель основания</label><input type="number" min={0} max={Math.max(0,availableLoops.length-2)} value={arcSkip} onChange={e=>setArcSkip(Math.max(0,Math.min(availableLoops.length-2,Math.trunc(Number(e.target.value)||0))))}/><label>Направление арки</label><select value={arcDirection} onChange={e=>setArcDirection(Number(e.target.value))}><option value={-1}>Против часовой</option><option value={1}>По часовой</option></select><button className="secondary-button" onClick={createArc}>Создать арку после выбранного столбика</button></details>}
+              {previousRound && !selectedForLift?.slipTransition && selectedForLift?.foundationIds?.length && <details className="ui-details selection-action"><summary>Создать арку</summary><label>Число ВП</label><input type="number" min={1} max={20} value={arcCount} onChange={e=>setArcCount(Math.max(1,Math.min(20,Math.trunc(Number(e.target.value)||1))))}/><label>Пропустить петель основания</label><input type="number" min={0} max={Math.max(0,availableLoops.length-2)} value={arcSkip} onChange={e=>setArcSkip(Math.max(0,Math.min(availableLoops.length-2,Math.trunc(Number(e.target.value)||0))))}/><label>Направление арки</label><select value={arcDirection} onChange={e=>setArcDirection(Number(e.target.value))}><option value={-1}>Против часовой</option><option value={1}>По часовой</option></select><button className="secondary-button" onClick={createArc}>Создать арку после выбранного столбика</button>{arcNotice?.anchorId===selectedForLift.id && <><small role="status">{arcNotice.message}</small>{arcNotice.ids.length>0 && <button className="secondary-button" onClick={()=>{setDraftIds(arcNotice.ids);setArcNotice(null)}}>Выделить созданную арку</button>}</>}</details>}
               {draftIds.length>0 && activeRound.stitches.filter(x=>draftIds.includes(x.id)).every(x=>x.kind==='chain') && <button className="secondary-button" onClick={()=>setMoving(true)}>{moving?'Нажми на окружность для перемещения':'Переместить выбранные ВП'}</button>}
 
             </>}
